@@ -11,6 +11,27 @@ async function main() {
   app.use(express.json({ limit: "256kb" }));
   app.use(metricsMiddleware);
 
+  app.get("/", (_req, res) => {
+    res.status(200).json({
+      service: "api-gateway",
+      ok: true,
+      endpoints: {
+        overview: "/",
+        orders: "/orders",
+        orderById: "/orders/:id",
+        payments: "/payments",
+        paymentByOrderId: "/payments/:orderId",
+        inventory: "/inventory",
+        inventoryBySku: "/inventory/:sku",
+        reservations: "/reservations",
+        reservationsByOrderId: "/reservations/:orderId",
+        health: "/healthz",
+        ready: "/readyz",
+        metrics: "/metrics"
+      }
+    });
+  });
+
   app.get("/healthz", (_req, res) => res.status(200).json({ ok: true }));
 
   app.get("/readyz", async (_req, res) => {
@@ -45,23 +66,75 @@ async function main() {
   app.get("/metrics", metricsHandler);
 
   app.post("/orders", async (req, res) => {
-    await proxyHttp(req, res, { baseUrl: env.ordersUrl }, "/orders");
+    try {
+      await proxyHttp(req, res, { baseUrl: env.ordersUrl }, "/orders");
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
+  });
+
+  app.get("/orders", async (req, res) => {
+    try {
+      await proxyHttp(req, res, { baseUrl: env.ordersUrl }, "/orders");
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
   });
 
   app.get("/orders/:id", async (req, res) => {
-    await proxyHttp(req, res, { baseUrl: env.ordersUrl }, `/orders/${req.params.id}`);
+    try {
+      await proxyHttp(req, res, { baseUrl: env.ordersUrl }, `/orders/${req.params.id}`);
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
   });
 
   app.get("/payments/:orderId", async (req, res) => {
-    await proxyHttp(req, res, { baseUrl: env.paymentsUrl }, `/payments/${req.params.orderId}`);
+    try {
+      await proxyHttp(req, res, { baseUrl: env.paymentsUrl }, `/payments/${req.params.orderId}`);
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
+  });
+
+  app.get("/payments", async (req, res) => {
+    try {
+      await proxyHttp(req, res, { baseUrl: env.paymentsUrl }, "/payments");
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
+  });
+
+  app.get("/inventory", async (req, res) => {
+    try {
+      await proxyHttp(req, res, { baseUrl: env.inventoryUrl }, "/inventory");
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
   });
 
   app.get("/inventory/:sku", async (req, res) => {
-    await proxyHttp(req, res, { baseUrl: env.inventoryUrl }, `/inventory/${req.params.sku}`);
+    try {
+      await proxyHttp(req, res, { baseUrl: env.inventoryUrl }, `/inventory/${req.params.sku}`);
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
+  });
+
+  app.get("/reservations", async (req, res) => {
+    try {
+      await proxyHttp(req, res, { baseUrl: env.inventoryUrl }, "/reservations");
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
   });
 
   app.get("/reservations/:orderId", async (req, res) => {
-    await proxyHttp(req, res, { baseUrl: env.inventoryUrl }, `/reservations/${req.params.orderId}`);
+    try {
+      await proxyHttp(req, res, { baseUrl: env.inventoryUrl }, `/reservations/${req.params.orderId}`);
+    } catch (err) {
+      res.status(502).json({ error: "Upstream request failed" });
+    }
   });
 
   const server = app.listen(env.port, () => {
@@ -81,4 +154,3 @@ main().catch((err) => {
   process.stderr.write(`${String(err)}\n`);
   process.exit(1);
 });
-

@@ -65,6 +65,30 @@ async function main() {
   app.use(express.json({ limit: "256kb" }));
   app.use(metricsMiddleware);
 
+  app.get("/", async (_req, res) => {
+    const counts = await Promise.all([
+      pool.query<{ count: string }>("SELECT COUNT(*)::text AS count FROM orders"),
+      pool.query<{ count: string }>("SELECT COUNT(*)::text AS count FROM order_items")
+    ]);
+
+    res.status(200).json({
+      service: "orders",
+      ok: true,
+      endpoints: {
+        listOrders: "/orders",
+        getOrderById: "/orders/:id",
+        createOrder: "POST /orders",
+        health: "/healthz",
+        ready: "/readyz",
+        metrics: "/metrics"
+      },
+      counts: {
+        orders: Number(counts[0].rows[0].count),
+        orderItems: Number(counts[1].rows[0].count)
+      }
+    });
+  });
+
   app.get("/healthz", (_req, res) => res.status(200).json({ ok: true }));
 
   app.get("/readyz", async (_req, res) => {
@@ -119,6 +143,33 @@ async function main() {
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
+  });
+
+  app.get("/orders", async (_req, res) => {
+    const orders = await pool.query<{ id: string; status: string; amount_cents: number; created_at: string }>(
+      "SELECT id, status, amount_cents, created_at FROM orders ORDER BY created_at ASC"
+    );
+    const items = await pool.query<{ order_id: string; sku: string; quantity: number }>(
+      "SELECT order_id, sku, quantity FROM order_items ORDER BY order_id ASC, sku ASC"
+    );
+
+    const itemsByOrderId = new Map<string, Array<{ sku: string; quantity: number }>>();
+    for (const item of items.rows) {
+      const current = itemsByOrderId.get(item.order_id) ?? [];
+      current.push({ sku: item.sku, quantity: item.quantity });
+      itemsByOrderId.set(item.order_id, current);
+    }
+
+    res.status(200).json({
+      total: orders.rows.length,
+      orders: orders.rows.map((order) => ({
+        id: order.id,
+        status: order.status,
+        amountCents: order.amount_cents,
+        createdAt: order.created_at,
+        items: itemsByOrderId.get(order.id) ?? []
+      }))
+    });
   });
 
   app.get("/orders/:id", async (req, res) => {

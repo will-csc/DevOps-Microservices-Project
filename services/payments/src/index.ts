@@ -43,6 +43,24 @@ async function main() {
   app.use(express.json({ limit: "256kb" }));
   app.use(metricsMiddleware);
 
+  app.get("/", async (_req, res) => {
+    const count = await pool.query<{ count: string }>("SELECT COUNT(*)::text AS count FROM payments");
+    res.status(200).json({
+      service: "payments",
+      ok: true,
+      endpoints: {
+        listPayments: "/payments",
+        getPaymentByOrderId: "/payments/:orderId",
+        health: "/healthz",
+        ready: "/readyz",
+        metrics: "/metrics"
+      },
+      counts: {
+        payments: Number(count.rows[0].count)
+      }
+    });
+  });
+
   app.get("/healthz", (_req, res) => res.status(200).json({ ok: true }));
 
   app.get("/readyz", async (_req, res) => {
@@ -55,6 +73,21 @@ async function main() {
   });
 
   app.get("/metrics", metricsHandler);
+
+  app.get("/payments", async (_req, res) => {
+    const result = await pool.query<{ id: string; order_id: string; status: string; created_at: string }>(
+      "SELECT id, order_id, status, created_at FROM payments ORDER BY created_at ASC"
+    );
+    res.status(200).json({
+      total: result.rows.length,
+      payments: result.rows.map((payment) => ({
+        id: payment.id,
+        orderId: payment.order_id,
+        status: payment.status,
+        createdAt: payment.created_at
+      }))
+    });
+  });
 
   app.get("/payments/:orderId", async (req, res) => {
     const orderId = req.params.orderId;
@@ -92,4 +125,3 @@ main().catch((err) => {
   process.stderr.write(`${String(err)}\n`);
   process.exit(1);
 });
-
